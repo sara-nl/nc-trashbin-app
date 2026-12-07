@@ -170,7 +170,6 @@ class TrashbinService
 	public function handleRestoreNode(Node $sourceNode): void
 	{
 		$name = $sourceNode->getName(); // format: {folder-or-filename}.d{timestamp}{/any-sub-folder-path}
-		$this->logger->debug(" handleRestoreNode() - name=$name");
 
 		[$fileOrFolderName, $timestamp] = $this->getNameAndTimestamp($name);
 		if (isset($fileOrFolderName) && !isset($timestamp)) {
@@ -189,7 +188,6 @@ class TrashbinService
 		}
 
 		foreach ($trashbinItems as $item) {
-			$this->logger->debug(print_r($item, true));
 			if ($item[TrashbinMapper::TABLE_GROUP_USER_GID] == self::ACCOUNT_TYPE_PROJECTS) {
 				$fAccountTrashbinItem = $item;
 			} else if ($item[TrashbinMapper::TABLE_COLUMN_USER] != $item[TrashbinMapper::TABLE_COLUMN_DELETED_BY]) {
@@ -341,20 +339,16 @@ class TrashbinService
 	 */
 	public function getAccountUIDAndTypeFromStorageId(string $storageId): array
 	{
-		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId(storageId = $storageId) ");
 		$account = [];
 		$fragments = \explode('::', $storageId);
 		$accountUID = \count($fragments) == 2 ? $fragments[1] : null;
 		if (!isset($accountUID)) {
 			return [null, null];
 		}
-		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found accountUID = $accountUID ");
 		array_push($account, $accountUID);
 		// is this a functional (project owner) account
 		$user = $this->userManager->get($accountUID);
-		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found user = " . print_r($user->getDisplayName(), true));
 		$userGroupIds = $this->groupManager->getUserGroupIds($user);
-		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found userGroupIds = " . print_r($userGroupIds, true));
 		if (count($userGroupIds) == 1 && $userGroupIds[0] == self::ACCOUNT_TYPE_PROJECTS) {
 			array_push($account, self::ACCOUNT_TYPE_PROJECTS);
 		} else {
