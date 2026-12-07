@@ -349,7 +349,7 @@ class TrashbinService
 		// is this a functional (project owner) account
 		$user = $this->userManager->get($accountUID);
 		$userGroupIds = $this->groupManager->getUserGroupIds($user);
-		if (count($userGroupIds) == 1 && $userGroupIds[0] == self::ACCOUNT_TYPE_PROJECTS) {
+		if (in_array(self::ACCOUNT_TYPE_PROJECTS, $userGroupIds, true)) {
 			array_push($account, self::ACCOUNT_TYPE_PROJECTS);
 		} else {
 			array_push($account, self::ACCOUNT_TYPE_USER);
