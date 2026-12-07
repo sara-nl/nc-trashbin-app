@@ -111,11 +111,11 @@ class FileCacheMapper extends QBMapper
     }
 
     /**
-     * Returns the item of the user who trigger the action that lead to the existence of the f_account item with the specifief fileid.
-     * Use case: user deletes a node of an f_account (group account). This will result in 2 filecache entries. 
-     * One being the user filecache item, the other being the f_account filecache item for the deleted node.
+     * Returns the item of the user who trigger the action that lead to the existence of the functional account item with the specifief fileid.
+     * Use case: user deletes a node of an functional account (group account). This will result in 2 filecache entries. 
+     * One being the user filecache item, the other being the functional account filecache item for the deleted node.
      * This method returns the user's filecache item.
-     * @param int $fAccountFileid the fileid of the f_account filecache item
+     * @param int $fAccountFileid the fileid of the functional account filecache item
      * @return array the user's filecache item
      * @throws Exception if the number of user and functional account filecache items are not what was expected
      */

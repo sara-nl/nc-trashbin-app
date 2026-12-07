@@ -31,6 +31,7 @@ use OCA\SURFTrashbin\Db\FileCacheMapper;
 use OCA\SURFTrashbin\Db\ShareMapper;
 use OCA\SURFTrashbin\Db\TrashbinMapper;
 use OCP\Files\Node;
+use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
@@ -49,6 +50,10 @@ class TrashbinService
 	/** @var ShareMapper */
 	private $shareMapper;
 
+
+	/** IGroupManager */
+	private $groupManager;
+
 	/** @var IUserSession */
 	private $userSession;
 
@@ -60,6 +65,7 @@ class TrashbinService
 
 	public const ACCOUNT_TYPE_F_ACCOUNT = 'f_account';
 	public const ACCOUNT_TYPE_USER = 'user';
+    public const ACCOUNT_TYPE_PROJECTS = 'projects';
 
 	public function __construct(
 		FileCacheMapper $fileCacheMapper,
@@ -67,6 +73,7 @@ class TrashbinService
 		ShareMapper $shareMapper,
 		IUserSession $userSession,
 		IUserManager $userManager,
+		IGroupManager $groupManager,
 		LoggerInterface $logger
 	) {
 		$this->fileCacheMapper = $fileCacheMapper;
@@ -74,6 +81,7 @@ class TrashbinService
 		$this->shareMapper = $shareMapper;
 		$this->userSession = $userSession;
 		$this->userManager = $userManager;
+		$this->groupManager = $groupManager;
 		$this->logger = $logger;
 	}
 
@@ -88,7 +96,7 @@ class TrashbinService
 	{
 		$fAccountFilecacheItem = $this->getFAccountFilecacheItem($nodeDeleted->getId());
 		if (!isset($fAccountFilecacheItem)) {
-			// we are not dealing with a node from a shared f_account folder 
+			// we are not dealing with a node from a shared functional account folder 
 			return;
 		}
 
@@ -162,6 +170,7 @@ class TrashbinService
 	public function handleRestoreNode(Node $sourceNode): void
 	{
 		$name = $sourceNode->getName(); // format: {folder-or-filename}.d{timestamp}{/any-sub-folder-path}
+		$this->logger->debug(" handleRestoreNode() - name=$name");
 
 		[$fileOrFolderName, $timestamp] = $this->getNameAndTimestamp($name);
 		if (isset($fileOrFolderName) && !isset($timestamp)) {
@@ -175,12 +184,13 @@ class TrashbinService
 		$fAccountTrashbinItem = null;
 		$trashbinItems = $this->trashbinMapper->getItems($fileOrFolderName, $timestamp);
 		if (count($trashbinItems) < 2) {
-			// we are not dealing with restoring a node on an f_account
+			// we are not dealing with restoring a node on a functional (project owner) account
 			return;
 		}
 
 		foreach ($trashbinItems as $item) {
-			if (\str_starts_with($item[TrashbinMapper::TABLE_COLUMN_USER], 'f_')) {
+			$this->logger->debug(print_r($item, true));
+			if ($item[TrashbinMapper::TABLE_GROUP_USER_GID] == self::ACCOUNT_TYPE_PROJECTS) {
 				$fAccountTrashbinItem = $item;
 			} else if ($item[TrashbinMapper::TABLE_COLUMN_USER] != $item[TrashbinMapper::TABLE_COLUMN_DELETED_BY]) {
 				$ownerTrashbinItem = $item;
@@ -197,6 +207,7 @@ class TrashbinService
 		$fAccountFilecacheItem = null;
 		$filecacheItems = $this->fileCacheMapper->getItems("files_trashbin/files/$name", $name);
 		foreach ($filecacheItems as $item) {
+
 			[$uid,] = $this->getAccountUIDAndTypeFromStorageId($item[FileCacheMapper::TABLE_COLUMN_STORAGE_ID]);
 			if ($fAccountTrashbinItem[TrashbinMapper::TABLE_COLUMN_USER] == $uid) {
 				$fAccountFilecacheItem = $item;
@@ -255,10 +266,11 @@ class TrashbinService
 
 	/**
 	 * 
-	 * @param View $sourceView the source view
-	 * @param string $sourceHome the full source home pathh
-	 * @param string $sourcePath the path relative to source home
-	 * @param string $destination full destination path
+	 * @param View $view the source view
+	 * @param string $source the full source home path
+	 * @param string $destination the destination
+	 * @param string $fullSourcePath the path relative to source home
+	 * @param string $fullDestinationPath full destination path
 	 */
 	private function copyNodeRecursive(View $view, string $source, string $destination, string $fullSourcePath, string $fullDestinationPath): bool
 	{
@@ -307,13 +319,13 @@ class TrashbinService
 	}
 
 	/**
-	 * Returns the f_account filecache item for the specified fileid or null if it is not an f_account item.
+	 * Returns the functional (project owner) account filecache item for the specified fileid or null if it is not a functional (project owner) account item.
 	 */
 	public function getFAccountFilecacheItem(int $fileId)
 	{
 		$item = $this->fileCacheMapper->getItemByFileId($fileId);
 		[, $accountType] = $this->getAccountUIDAndTypeFromStorageId($item[FileCacheMapper::TABLE_COLUMN_STORAGE_ID]);
-		if (self::ACCOUNT_TYPE_F_ACCOUNT == $accountType) {
+		if (self::ACCOUNT_TYPE_PROJECTS == $accountType) {
 			return $item;
 		}
 		return null;
@@ -323,21 +335,28 @@ class TrashbinService
 	 * Returns an account array based according to:
 	 * [
 	 * 		TrashbinService::ACCOUNT_UID => 'uid',
-	 * 		TrashbinService::ACCOUNT_TYPE => 'f_account' or 'user'
+	 * 		TrashbinService::ACCOUNT_TYPE => 'projects' or 'user'
 	 * ]
 	 * @return array {string account_uid, string account_type} -- the account array or an empty array if the account could not be retrieved
 	 */
 	public function getAccountUIDAndTypeFromStorageId(string $storageId): array
 	{
+		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId(storageId = $storageId) ");
 		$account = [];
 		$fragments = \explode('::', $storageId);
 		$accountUID = \count($fragments) == 2 ? $fragments[1] : null;
 		if (!isset($accountUID)) {
 			return [null, null];
 		}
+		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found accountUID = $accountUID ");
 		array_push($account, $accountUID);
-		if (\str_starts_with($accountUID, 'f_')) {
-			array_push($account, self::ACCOUNT_TYPE_F_ACCOUNT);
+		// is this a functional (project owner) account
+		$user = $this->userManager->get($accountUID);
+		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found user = " . print_r($user->getDisplayName(), true));
+		$userGroupIds = $this->groupManager->getUserGroupIds($user);
+		$this->logger->debug(" - getAccountUIDAndTypeFromStorageId() - found userGroupIds = " . print_r($userGroupIds, true));
+		if (count($userGroupIds) == 1 && $userGroupIds[0] == self::ACCOUNT_TYPE_PROJECTS) {
+			array_push($account, self::ACCOUNT_TYPE_PROJECTS);
 		} else {
 			array_push($account, self::ACCOUNT_TYPE_USER);
 		}
@@ -381,7 +400,7 @@ class TrashbinService
 	 * Splits the specified name into name and timestamp parts and returns them.
 	 * If no timestamp postfix is found then only the name is returned, ie. return [$fileOrFoldername, null]
 	 * 
-	 * @param string name
+	 * @param string $name
 	 * @return array {string fileOrFoldername, int timestamp}
 	 */
 	public function getNameAndTimestamp(string $name): array

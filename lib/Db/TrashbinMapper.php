@@ -19,6 +19,9 @@ class TrashbinMapper extends QBMapper
     public const TABLE_COLUMN_TIMESTAMP = 'timestamp';
     public const TABLE_COLUMN_LOCATION = 'location';
     public const TABLE_COLUMN_DELETED_BY = 'deleted_by';
+    public const TABLE_NAME_GROUP_USER = 'group_user';
+    public const TABLE_GROUP_USER_GID = 'gid';
+    public const TABLE_GROUP_USER_UID = 'uid';
 
     /** @var LoggerInterface */
     private LoggerInterface $logger;
@@ -73,9 +76,18 @@ class TrashbinMapper extends QBMapper
      */
     public function getItems(string $id, int $timestamp)
     {
+        $fields = [
+            'ft.'.self::TABLE_COLUMN_ID,
+            'ft.'.self::TABLE_COLUMN_USER,
+            'ft.'.self::TABLE_COLUMN_TIMESTAMP,
+            'ft.'.self::TABLE_COLUMN_LOCATION,
+            'ft.'.self::TABLE_COLUMN_DELETED_BY,
+            'gu.'.self::TABLE_GROUP_USER_GID,
+        ];
         $query = $this->db->getQueryBuilder();
-        $query->select('*')
-            ->from(self::TABLE_NAME)
+        $query->select($fields)
+            ->from(self::TABLE_NAME, 'ft')
+            ->join('ft', self::TABLE_NAME_GROUP_USER, 'gu', $query->expr()->eq('ft.'.self::TABLE_COLUMN_USER, 'gu.'.self::TABLE_GROUP_USER_UID))
             ->where($query->expr()->eq(self::TABLE_COLUMN_ID, $query->createNamedParameter($id)))
             ->andWhere($query->expr()->eq(self::TABLE_COLUMN_TIMESTAMP, $query->createNamedParameter($timestamp)));
         $statement = $query->executeQuery();
@@ -89,6 +101,7 @@ class TrashbinMapper extends QBMapper
                 self::TABLE_COLUMN_TIMESTAMP => $item[self::TABLE_COLUMN_TIMESTAMP],
                 self::TABLE_COLUMN_LOCATION => $item[self::TABLE_COLUMN_LOCATION],
                 self::TABLE_COLUMN_DELETED_BY => $item[self::TABLE_COLUMN_DELETED_BY],
+                self::TABLE_GROUP_USER_GID => $item[self::TABLE_GROUP_USER_GID],
             ];
         }, $result);
 
